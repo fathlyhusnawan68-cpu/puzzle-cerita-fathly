@@ -1,0 +1,199 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Puzzle Cerita – Dengan Skor & Export CSV</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; background: #f4f4f4; }
+    h2, h3 { text-align: center; }
+    #inputArea { max-width: 600px; margin: auto; margin-bottom: 20px; }
+    textarea, input {
+      width: 100%; padding: 10px; font-size: 14px;
+      margin-bottom: 10px;
+    }
+    button {
+      margin: 5px; padding: 10px; font-size: 16px;
+      cursor: pointer; border: none; border-radius: 8px;
+      background: #4CAF50; color: white;
+    }
+    #container {
+      display: flex; flex-direction: column; gap: 10px;
+      max-width: 600px; margin: 20px auto;
+    }
+    .card {
+      padding: 12px; background: white; border: 2px solid #333;
+      border-radius: 8px; cursor: grab;
+    }
+    .card.dragging { opacity: 0.5; }
+    #result { margin-top: 15px; font-weight: bold; text-align: center; }
+    #timer { text-align: center; font-size: 18px; font-weight: bold; margin-top: 10px; }
+    table { border-collapse: collapse; margin: 20px auto; width: 90%; background: white; }
+    th, td { border: 1px solid #333; padding: 8px; text-align: center; }
+    th { background: #ddd; }
+  </style>
+</head>
+<body>
+
+  <h2>Puzzle Cerita</h2>
+  <div id="inputArea">
+    <label>Nama Siswa:</label>
+    <input type="text" id="studentName" placeholder="Masukkan nama siswa">
+    
+    <p>Masukkan cerita (pisahkan kalimat dengan tanda titik "."):</p>
+    <textarea id="storyInput">Pada pagi hari, Andi bangun tidur. Ia kemudian mandi dan sarapan. Setelah itu, Andi berangkat ke sekolah. Di sekolah, ia belajar bersama teman-temannya.</textarea>
+    <br>
+    <button onclick="generatePuzzle()">Buat Puzzle</button>
+  </div>
+
+  <div id="timer"></div>
+  <div id="container"></div>
+  <button onclick="checkOrder()" style="display:none;" id="checkBtn">Periksa Jawaban</button>
+  <div id="result"></div>
+
+  <h3>Hasil Siswa</h3>
+  <table id="scoreTable">
+    <thead>
+      <tr>
+        <th>Nama</th>
+        <th>Status</th>
+        <th>Waktu (detik)</th>
+        <th>Skor</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <div style="text-align:center;">
+    <button onclick="exportCSV()">⬇️ Export ke CSV</button>
+  </div>
+
+  <script>
+    let correctOrder = [];
+    let startTime = null;
+    let timerInterval = null;
+
+    function generatePuzzle() {
+      const student = document.getElementById("studentName").value.trim();
+      if (!student) {
+        alert("Harap isi nama siswa dulu!");
+        return;
+      }
+
+      const input = document.getElementById("storyInput").value;
+      correctOrder = input.split(".").map(s => s.trim()).filter(s => s.length > 0).map(s => s + ".");
+      const shuffled = [...correctOrder].sort(() => Math.random() - 0.5);
+
+      const container = document.getElementById("container");
+      container.innerHTML = "";
+      document.getElementById("result").textContent = "";
+
+      shuffled.forEach(text => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.draggable = true;
+        card.textContent = text;
+
+        card.addEventListener("dragstart", () => card.classList.add("dragging"));
+        card.addEventListener("dragend", () => card.classList.remove("dragging"));
+
+        container.appendChild(card);
+      });
+
+      container.addEventListener("dragover", e => {
+        e.preventDefault();
+        const dragging = document.querySelector(".dragging");
+        const afterElement = getDragAfterElement(container, e.clientY);
+        if (afterElement == null) {
+          container.appendChild(dragging);
+        } else {
+          container.insertBefore(dragging, afterElement);
+        }
+      });
+
+      document.getElementById("checkBtn").style.display = "inline-block";
+
+      // Mulai timer
+      startTime = Date.now();
+      document.getElementById("timer").textContent = "Waktu: 0 detik";
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(updateTimer, 1000);
+    }
+
+    function updateTimer() {
+      if (startTime) {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        document.getElementById("timer").textContent = "Waktu: " + elapsed + " detik";
+      }
+    }
+
+    function getDragAfterElement(container, y) {
+      const draggableElements = [...container.querySelectorAll(".card:not(.dragging)")];
+      return draggableElements.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) {
+          return { offset: offset, element: child };
+        } else {
+          return closest;
+        }
+      }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    function checkOrder() {
+      const cards = [...document.querySelectorAll(".card")];
+      const currentOrder = cards.map(c => c.textContent);
+      const result = document.getElementById("result");
+      const student = document.getElementById("studentName").value.trim();
+
+      if (!student) {
+        alert("Nama siswa belum diisi!");
+        return;
+      }
+
+      let status = "Salah";
+      let score = 0;
+      let elapsed = Math.floor((Date.now() - startTime) / 1000);
+
+      if (JSON.stringify(currentOrder) === JSON.stringify(correctOrder)) {
+        clearInterval(timerInterval);
+        status = "Benar";
+        score = Math.max(100 - elapsed, 10);
+        result.textContent = "🎉 Benar! Cerita runtut.\nWaktu: " + elapsed + " detik. Skor: " + score;
+        result.style.color = "green";
+      } else {
+        result.textContent = "❌ Masih salah, coba lagi!";
+        result.style.color = "red";
+      }
+
+      // Tambah hasil ke tabel
+      const tableBody = document.getElementById("scoreTable").querySelector("tbody");
+      const row = document.createElement("tr");
+      row.innerHTML = `<td>${student}</td><td>${status}</td><td>${elapsed}</td><td>${score}</td>`;
+      tableBody.appendChild(row);
+    }
+
+    // Export hasil ke CSV
+    function exportCSV() {
+      const rows = [["Nama", "Status", "Waktu (detik)", "Skor"]];
+      const tableRows = document.querySelectorAll("#scoreTable tbody tr");
+
+      tableRows.forEach(tr => {
+        const cols = tr.querySelectorAll("td");
+        const row = [];
+        cols.forEach(td => row.push(td.innerText));
+        rows.push(row);
+      });
+
+      let csvContent = "data:text/csv;charset=utf-8," + rows.map(e => e.join(",")).join("\n");
+
+      const link = document.createElement("a");
+      link.setAttribute("href", encodeURI(csvContent));
+      link.setAttribute("download", "hasil_puzzle_cerita.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  </script>
+
+</body>
+</html>
